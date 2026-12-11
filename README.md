@@ -167,6 +167,8 @@ Get all courses for the authenticated user.
     "nama": "Pemrograman Web",
     "deskripsi": "Course about web development",
     "sks": 3,
+    "totalPertemuan": 14,
+    "minKehadiran": 80,
     "userId": "user_id",
     "createdAt": "2024-01-01T00:00:00.000Z",
     "updatedAt": "2024-01-01T00:00:00.000Z",
@@ -194,6 +196,8 @@ Get a specific course with its assignments.
   "nama": "Pemrograman Web",
   "deskripsi": "Course about web development",
   "sks": 3,
+  "totalPertemuan": 14,
+  "minKehadiran": 80,
   "userId": "user_id",
   "createdAt": "2024-01-01T00:00:00.000Z",
   "updatedAt": "2024-01-01T00:00:00.000Z",
@@ -231,9 +235,14 @@ Create a new course.
 {
   "nama": "Pemrograman Web",
   "deskripsi": "Course about web development",
-  "sks": 3
+  "sks": 3,
+  "totalPertemuan": 16,
+  "minKehadiran": 75
 }
 ```
+
+- `totalPertemuan` (optional, integer 1–32): number of meetings in the course. Default `14`.
+- `minKehadiran` (optional, integer 0–100): minimum attendance percentage. Default `80`.
 
 **Response (201):**
 ```json
@@ -242,6 +251,8 @@ Create a new course.
   "nama": "Pemrograman Web",
   "deskripsi": "Course about web development",
   "sks": 3,
+  "totalPertemuan": 16,
+  "minKehadiran": 75,
   "userId": "user_id",
   "createdAt": "2024-01-01T00:00:00.000Z",
   "updatedAt": "2024-01-01T00:00:00.000Z"
@@ -263,14 +274,25 @@ Update an existing course.
 {
   "nama": "Updated Course Name",
   "deskripsi": "Updated description",
-  "sks": 4
+  "sks": 4,
+  "totalPertemuan": 16,
+  "minKehadiran": 75
 }
 ```
+
+All fields are optional. Fields that are omitted are left unchanged. `totalPertemuan` and `minKehadiran` follow the same rules as in Create Course.
 
 **Response (200):**
 ```json
 {
   "message": "Updated successfully"
+}
+```
+
+**Error Response (400):**
+```json
+{
+  "error": "totalPertemuan must be an integer between 1 and 32"
 }
 ```
 
@@ -464,6 +486,228 @@ Delete an assignment.
 
 ---
 
+## 🧮 Komponen Nilai (Grade Component) Endpoints
+
+> **Note:** All komponen nilai endpoints require authentication. Each component belongs to one course and is only visible to its owner.
+
+Each grade component has a weight (`bobot`, in percent) and an optional score (`nilai`, 0–100). A `nilai` of `null` means the component has not been graded yet.
+
+### Get All Grade Components
+**GET** `/api/komponen-nilai`
+
+Get all grade components for the authenticated user, ordered by `createdAt` ascending.
+
+**Query Parameters:**
+- `mataKuliahId` (string, optional): Only return components of this course
+
+**Response (200):**
+```json
+[
+  {
+    "id": "component_id",
+    "nama": "Tugas",
+    "bobot": 30,
+    "nilai": 80,
+    "mataKuliahId": "course_id",
+    "userId": "user_id",
+    "createdAt": "2024-01-01T00:00:00.000Z",
+    "updatedAt": "2024-01-01T00:00:00.000Z"
+  }
+]
+```
+
+---
+
+### Create Grade Component
+**POST** `/api/komponen-nilai`
+
+Create a grade component for one of your courses.
+
+**Request Body:**
+```json
+{
+  "nama": "UTS",
+  "bobot": 35,
+  "nilai": null,
+  "mataKuliahId": "course_id"
+}
+```
+
+- `nama` (string, required): 1–60 characters, trimmed
+- `bobot` (number, required): greater than 0 and at most 100
+- `nilai` (number, optional): 0–100, or `null`/omitted for not graded yet
+- `mataKuliahId` (string, required): must be one of your courses
+
+**Response (201):**
+```json
+{
+  "id": "component_id",
+  "nama": "UTS",
+  "bobot": 35,
+  "nilai": null,
+  "mataKuliahId": "course_id",
+  "userId": "user_id",
+  "createdAt": "2024-01-01T00:00:00.000Z",
+  "updatedAt": "2024-01-01T00:00:00.000Z"
+}
+```
+
+**Error Response (400):**
+```json
+{
+  "error": "bobot must be a number greater than 0 and at most 100"
+}
+```
+
+**Error Response (404):**
+```json
+{
+  "error": "Mata Kuliah not found"
+}
+```
+
+---
+
+### Update Grade Component
+**PUT** `/api/komponen-nilai/:id`
+
+Update a grade component. Send any of `nama`, `bobot` or `nilai`; omitted fields are left unchanged. Send `"nilai": null` to clear a score.
+
+**Parameters:**
+- `id` (string): Component ID
+
+**Request Body:**
+```json
+{
+  "nilai": 85
+}
+```
+
+**Response (200):** the updated component (same shape as Create response)
+
+**Error Response (400):** same validation rules as Create
+
+**Error Response (404):**
+```json
+{
+  "error": "Komponen Nilai not found"
+}
+```
+
+---
+
+### Delete Grade Component
+**DELETE** `/api/komponen-nilai/:id`
+
+**Parameters:**
+- `id` (string): Component ID
+
+**Response (204):** No content
+
+**Error Response (404):**
+```json
+{
+  "error": "Komponen Nilai not found"
+}
+```
+
+---
+
+## 🗓️ Kehadiran (Attendance) Endpoints
+
+> **Note:** All kehadiran endpoints require authentication. Records are only visible to their owner.
+
+Each record is one meeting (`pertemuanKe`, 1-based) of a course with a status of `HADIR`, `IZIN`, `SAKIT` or `ALPA`. There is at most one record per meeting per course.
+
+### Get Attendance Records
+**GET** `/api/kehadiran`
+
+Get attendance records for the authenticated user, ordered by course and then by meeting number.
+
+**Query Parameters:**
+- `mataKuliahId` (string, optional): Only return records of this course
+
+**Response (200):**
+```json
+[
+  {
+    "id": "attendance_id",
+    "pertemuanKe": 1,
+    "status": "HADIR",
+    "mataKuliahId": "course_id",
+    "userId": "user_id",
+    "createdAt": "2024-01-01T00:00:00.000Z",
+    "updatedAt": "2024-01-01T00:00:00.000Z"
+  }
+]
+```
+
+---
+
+### Set Attendance (Create or Update)
+**PUT** `/api/kehadiran`
+
+Set the status of one meeting. If a record already exists for that course and meeting, it is updated; otherwise it is created.
+
+**Request Body:**
+```json
+{
+  "mataKuliahId": "course_id",
+  "pertemuanKe": 1,
+  "status": "HADIR"
+}
+```
+
+- `mataKuliahId` (string, required): must be one of your courses
+- `pertemuanKe` (integer, required): from 1 to the course's `totalPertemuan`
+- `status` (string, required): one of `HADIR`, `IZIN`, `SAKIT`, `ALPA`
+
+**Response (200):**
+```json
+{
+  "id": "attendance_id",
+  "pertemuanKe": 1,
+  "status": "HADIR",
+  "mataKuliahId": "course_id",
+  "userId": "user_id",
+  "createdAt": "2024-01-01T00:00:00.000Z",
+  "updatedAt": "2024-01-01T00:00:00.000Z"
+}
+```
+
+**Error Response (400):**
+```json
+{
+  "error": "status must be one of HADIR, IZIN, SAKIT, ALPA"
+}
+```
+
+**Error Response (404):**
+```json
+{
+  "error": "Mata Kuliah not found"
+}
+```
+
+---
+
+### Delete Attendance Record
+**DELETE** `/api/kehadiran/:id`
+
+**Parameters:**
+- `id` (string): Attendance record ID
+
+**Response (204):** No content
+
+**Error Response (404):**
+```json
+{
+  "error": "Kehadiran not found"
+}
+```
+
+---
+
 ## 📊 Status Codes
 
 | Code | Description |
@@ -498,6 +742,8 @@ Delete an assignment.
   "nama": "string",
   "deskripsi": "string",
   "sks": "number",
+  "totalPertemuan": "number (1-32, default 14)",
+  "minKehadiran": "number (0-100 percent, default 80)",
   "userId": "string",
   "createdAt": "datetime",
   "updatedAt": "datetime"
@@ -512,6 +758,33 @@ Delete an assignment.
   "deskripsi": "string",
   "status": "string (PENDING|IN_PROGRESS|COMPLETED)",
   "deadline": "datetime",
+  "mataKuliahId": "string",
+  "userId": "string",
+  "createdAt": "datetime",
+  "updatedAt": "datetime"
+}
+```
+
+### Komponen Nilai (Grade Component)
+```json
+{
+  "id": "string",
+  "nama": "string (1-60 characters)",
+  "bobot": "number (weight in percent, >0 and <=100)",
+  "nilai": "number (0-100) | null (not graded yet)",
+  "mataKuliahId": "string",
+  "userId": "string",
+  "createdAt": "datetime",
+  "updatedAt": "datetime"
+}
+```
+
+### Kehadiran (Attendance)
+```json
+{
+  "id": "string",
+  "pertemuanKe": "number (1-based meeting number)",
+  "status": "string (HADIR|IZIN|SAKIT|ALPA)",
   "mataKuliahId": "string",
   "userId": "string",
   "createdAt": "datetime",
