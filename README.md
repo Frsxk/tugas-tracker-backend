@@ -1,820 +1,112 @@
-# Tugas Tracker Backend API
+# Tugas Tracker API
 
-A RESTful API for managing academic assignments (tugas) and courses (mata kuliah) built with Express.js and Prisma.
+This Express API stores courses, assignments, grade components, and attendance records in PostgreSQL. The [Tugas Tracker frontend](https://github.com/Frsxk/tugas-tracker-ristek) uses those records to show deadlines, calculate course grades, and track absences.
 
-## 🚀 Getting Started
+## Run locally
 
-### Prerequisites
-- Node.js (v14 or higher)
-- PostgreSQL/MySQL database
-- npm or yarn
+You need Node.js 18 or later, npm, and a PostgreSQL database. From this repo, install the dependencies and copy the environment template.
 
-### Installation
-1. Clone the repository
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Set up environment variables (create `.env` file):
-   ```
-   DATABASE_URL="your_database_connection_string"
-   JWT_SECRET="your_jwt_secret_key"
-   PORT=5000
-   ```
-4. Run Prisma migrations:
-   ```bash
-   npx prisma migrate dev
-   ```
-5. Start the server:
-   ```bash
-   npm start
-   ```
-
-The server will run on `http://localhost:5000`
-
-## 📚 API Documentation
-
-### Base URL
-```
-http://localhost:5000/api
+```sh
+npm ci
+cp .env.example .env
 ```
 
-### Authentication
-Most endpoints require JWT authentication. Include the token in the Authorization header:
+Edit the following values in `.env` before starting the API.
+
+| Variable | Local setting |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string for your development database, such as `postgresql://USER:PASSWORD@localhost:5432/tugas_tracker?schema=public`. Replace the placeholders with your database credentials. |
+| `JWT_SECRET` | A private random string for signing and verifying login tokens. |
+| `PORT` | `5000` by default. |
+| `FRONTEND_URL` | `http://localhost:3000` for the local Next.js app. CORS expects the browser origin, including its port. |
+
+Generate the Prisma client, apply the committed migrations to your development database, and start the server.
+
+```sh
+npm run build
+npm start
 ```
-Authorization: Bearer <your_jwt_token>
+
+The API listens at `http://localhost:5000/api`. You can check that the server requires a login by requesting the course list.
+
+```sh
+curl -i http://localhost:5000/api/matakuliah
 ```
 
----
+Expect HTTP 401 with `{"error":"Please authenticate"}`. Set the frontend's `NEXT_PUBLIC_API_URL` to the same base URL, including `/api`.
 
-## 🔐 Authentication Endpoints
+## Authentication
 
-### Register User
-**POST** `/api/auth/register`
+All paths below are relative to `/api`. Send JSON request bodies with `Content-Type: application/json`.
 
-Create a new user account.
+| Method and path | Request | Response |
+| --- | --- | --- |
+| `POST /auth/register` | `name`, `username`, `email`, `password` | 201 with `token` and `user` |
+| `POST /auth/login` | `password` plus either `email` or `username` | 200 with `token` and `user` |
+| `POST /auth/logout` | No body | 200 with a confirmation message. The client clears its stored token. |
 
-**Request Body:**
+Use the token from registration or login for the course, assignment, grade, and attendance routes. For example, set `TOKEN` to that value in your shell, then create a course.
+
+```sh
+curl http://localhost:5000/api/matakuliah \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"nama":"Pemrograman Web","sks":3}'
+```
+
+The response includes the course `id`. Use it as `mataKuliahId` when adding assignments, grade components, or attendance.
+
+## Courses and assignments
+
+| Action | Courses | Assignments |
+| --- | --- | --- |
+| List | `GET /matakuliah` | `GET /tugas` |
+| Get one | `GET /matakuliah/:id` | `GET /tugas/:id` |
+| Create | `POST /matakuliah` | `POST /tugas` |
+| Update fields | `PUT /matakuliah/:id` | `PUT /tugas/:id` |
+| Delete | `DELETE /matakuliah/:id` | `DELETE /tugas/:id` |
+
+**Courses.** Supply `nama` and an integer credit load (`sks`). Optional fields include `deskripsi`, `totalPertemuan` (1–32 meetings, default 14), and `minKehadiran` (0–100 percent, default 80). Both attendance settings take integers. The list returns the assignment count in `_count.tugas`. A single-course response also includes the assignments in `tugas`. Deleting a course deletes its assignments, grade components, and attendance records.
+
+**Assignments.** Supply `nama`, `mataKuliahId`, and an ISO 8601 `deadline` with a time zone. You can include a `deskripsi`. Set `status` to `PENDING`, `IN_PROGRESS`, or `COMPLETED` so the assignment appears in the corresponding Board column. Assignment reads include the course's `id`, `nama`, and `sks` under `mataKuliah`.
+
+Course and assignment creates return the new record (201). Updates accept partial fields and return a confirmation message (200). Deletes return an empty response (204).
+
+## Grade components
+
+A component is one weighted part of a course grade, such as a midterm (UTS). For example, to record a midterm worth 30% of the course grade, send this body to `POST /komponen-nilai` with your course ID.
+
 ```json
-{
-  "name": "John Doe",
-  "username": "johndoe",
-  "email": "john@example.com",
-  "password": "password123"
-}
+{"mataKuliahId":"<course-id>","nama":"UTS","bobot":30,"nilai":null}
 ```
 
-**Response (201):**
+| Method and path | Behavior |
+| --- | --- |
+| `GET /komponen-nilai` | List components in creation order. Add `?mataKuliahId=<course-id>` to filter by course. |
+| `POST /komponen-nilai` | Create a component and return it (201). |
+| `PUT /komponen-nilai/:id` | Change any of `nama`, `bobot`, or `nilai` and return the updated component (200). |
+| `DELETE /komponen-nilai/:id` | Delete the component (204). |
+
+The name must contain 1–60 characters after trimming. The weight (`bobot`) must be greater than 0 and at most 100. A score (`nilai`) can be any number from 0 to 100. Omit the score on creation to leave it ungraded, or send `{"nilai":null}` on update to clear a previous score. A score of 0 counts as graded.
+
+## Attendance
+
+Use `PUT /kehadiran` to mark a meeting. For example, this body marks the first meeting as present. Sending it again with a different status replaces that meeting's mark.
+
 ```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "user": {
-    "id": "user_id",
-    "name": "John Doe",
-    "username": "johndoe",
-    "email": "john@example.com"
-  }
-}
+{"mataKuliahId":"<course-id>","pertemuanKe":1,"status":"HADIR"}
 ```
 
-**Error Response (400):**
-```json
-{
-  "error": "Error message"
-}
-```
+| Method and path | Behavior |
+| --- | --- |
+| `GET /kehadiran` | List marks by course and meeting number. Add `?mataKuliahId=<course-id>` to filter by course. |
+| `PUT /kehadiran` | Create or update one mark and return the saved record (200). |
+| `DELETE /kehadiran/:id` | Clear a mark using the attendance record's own `id` (204). |
 
----
+Meeting numbers (`pertemuanKe`) are integers from 1 through the course's `totalPertemuan`. Use `HADIR` for present, `IZIN` for excused leave, `SAKIT` for illness, or `ALPA` for an unexcused absence.
 
-### Login User
-**POST** `/api/auth/login`
+## Deployment
 
-Authenticate user and get access token. You can login using either username or email.
+Set `DATABASE_URL`, `JWT_SECRET`, and `FRONTEND_URL` for the deployment. The build command, `npm run build`, runs `prisma generate` and then `prisma migrate deploy` against that database. Use `node app.js` to start the server in production. The local `npm start` script uses nodemon, a development dependency.
 
-**Request Body (with email):**
-```json
-{
-  "email": "john@example.com",
-  "password": "password123"
-}
-```
-
-**Request Body (with username):**
-```json
-{
-  "username": "johndoe",
-  "password": "password123"
-}
-```
-
-**Response (200):**
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "user": {
-    "id": "user_id",
-    "name": "John Doe",
-    "username": "johndoe",
-    "email": "john@example.com"
-  }
-}
-```
-
-**Error Response (401):**
-```json
-{
-  "error": "Invalid credentials"
-}
-```
-
-**Error Response (400):**
-```json
-{
-  "error": "Username or email is required"
-}
-```
-
----
-
-### Logout User
-**POST** `/api/auth/logout`
-
-Logout user (client-side token removal).
-
-**Response (200):**
-```json
-{
-  "message": "Logged out successfully"
-}
-```
-
----
-
-## 📖 Mata Kuliah (Course) Endpoints
-
-> **Note:** All mata kuliah endpoints require authentication.
-
-### Get All Courses
-**GET** `/api/matakuliah`
-
-Get all courses for the authenticated user.
-
-**Response (200):**
-```json
-[
-  {
-    "id": "course_id",
-    "nama": "Pemrograman Web",
-    "deskripsi": "Course about web development",
-    "sks": 3,
-    "totalPertemuan": 14,
-    "minKehadiran": 80,
-    "userId": "user_id",
-    "createdAt": "2024-01-01T00:00:00.000Z",
-    "updatedAt": "2024-01-01T00:00:00.000Z",
-    "_count": {
-      "tugas": 5
-    }
-  }
-]
-```
-
----
-
-### Get Course by ID
-**GET** `/api/matakuliah/:id`
-
-Get a specific course with its assignments.
-
-**Parameters:**
-- `id` (string): Course ID
-
-**Response (200):**
-```json
-{
-  "id": "course_id",
-  "nama": "Pemrograman Web",
-  "deskripsi": "Course about web development",
-  "sks": 3,
-  "totalPertemuan": 14,
-  "minKehadiran": 80,
-  "userId": "user_id",
-  "createdAt": "2024-01-01T00:00:00.000Z",
-  "updatedAt": "2024-01-01T00:00:00.000Z",
-  "tugas": [
-    {
-      "id": "assignment_id",
-      "nama": "Assignment 1",
-      "deskripsi": "Create a web page",
-      "status": "PENDING",
-      "deadline": "2024-01-15T23:59:59.000Z"
-    }
-  ],
-  "_count": {
-    "tugas": 1
-  }
-}
-```
-
-**Error Response (404):**
-```json
-{
-  "error": "Mata Kuliah not found"
-}
-```
-
----
-
-### Create Course
-**POST** `/api/matakuliah`
-
-Create a new course.
-
-**Request Body:**
-```json
-{
-  "nama": "Pemrograman Web",
-  "deskripsi": "Course about web development",
-  "sks": 3,
-  "totalPertemuan": 16,
-  "minKehadiran": 75
-}
-```
-
-- `totalPertemuan` (optional, integer 1–32): number of meetings in the course. Default `14`.
-- `minKehadiran` (optional, integer 0–100): minimum attendance percentage. Default `80`.
-
-**Response (201):**
-```json
-{
-  "id": "course_id",
-  "nama": "Pemrograman Web",
-  "deskripsi": "Course about web development",
-  "sks": 3,
-  "totalPertemuan": 16,
-  "minKehadiran": 75,
-  "userId": "user_id",
-  "createdAt": "2024-01-01T00:00:00.000Z",
-  "updatedAt": "2024-01-01T00:00:00.000Z"
-}
-```
-
----
-
-### Update Course
-**PUT** `/api/matakuliah/:id`
-
-Update an existing course.
-
-**Parameters:**
-- `id` (string): Course ID
-
-**Request Body:**
-```json
-{
-  "nama": "Updated Course Name",
-  "deskripsi": "Updated description",
-  "sks": 4,
-  "totalPertemuan": 16,
-  "minKehadiran": 75
-}
-```
-
-All fields are optional. Fields that are omitted are left unchanged. `totalPertemuan` and `minKehadiran` follow the same rules as in Create Course.
-
-**Response (200):**
-```json
-{
-  "message": "Updated successfully"
-}
-```
-
-**Error Response (400):**
-```json
-{
-  "error": "totalPertemuan must be an integer between 1 and 32"
-}
-```
-
-**Error Response (404):**
-```json
-{
-  "error": "Mata Kuliah not found"
-}
-```
-
----
-
-### Delete Course
-**DELETE** `/api/matakuliah/:id`
-
-Delete a course.
-
-**Parameters:**
-- `id` (string): Course ID
-
-**Response (204):** No content
-
-**Error Response (404):**
-```json
-{
-  "error": "Mata Kuliah not found"
-}
-```
-
----
-
-## 📝 Tugas (Assignment) Endpoints
-
-> **Note:** All tugas endpoints require authentication.
-
-### Get All Assignments
-**GET** `/api/tugas`
-
-Get all assignments for the authenticated user.
-
-**Response (200):**
-```json
-[
-  {
-    "id": "assignment_id",
-    "nama": "Assignment 1",
-    "deskripsi": "Create a web page",
-    "status": "PENDING",
-    "deadline": "2024-01-15T23:59:59.000Z",
-    "mataKuliahId": "course_id",
-    "userId": "user_id",
-    "createdAt": "2024-01-01T00:00:00.000Z",
-    "updatedAt": "2024-01-01T00:00:00.000Z",
-    "mataKuliah": {
-      "id": "course_id",
-      "nama": "Pemrograman Web",
-      "sks": 3
-    }
-  }
-]
-```
-
----
-
-### Get Assignment by ID
-**GET** `/api/tugas/:id`
-
-Get a specific assignment.
-
-**Parameters:**
-- `id` (string): Assignment ID
-
-**Response (200):**
-```json
-{
-  "id": "assignment_id",
-  "nama": "Assignment 1",
-  "deskripsi": "Create a web page",
-  "status": "PENDING",
-  "deadline": "2024-01-15T23:59:59.000Z",
-  "mataKuliahId": "course_id",
-  "userId": "user_id",
-  "createdAt": "2024-01-01T00:00:00.000Z",
-  "updatedAt": "2024-01-01T00:00:00.000Z",
-  "mataKuliah": {
-    "id": "course_id",
-    "nama": "Pemrograman Web",
-    "sks": 3
-  }
-}
-```
-
-**Error Response (404):**
-```json
-{
-  "error": "Tugas not found"
-}
-```
-
----
-
-### Create Assignment
-**POST** `/api/tugas`
-
-Create a new assignment.
-
-**Request Body:**
-```json
-{
-  "nama": "Assignment 1",
-  "deskripsi": "Create a web page",
-  "status": "PENDING",
-  "deadline": "2024-01-15T23:59:59.000Z",
-  "mataKuliahId": "course_id"
-}
-```
-
-**Response (201):**
-```json
-{
-  "id": "assignment_id",
-  "nama": "Assignment 1",
-  "deskripsi": "Create a web page",
-  "status": "PENDING",
-  "deadline": "2024-01-15T23:59:59.000Z",
-  "mataKuliahId": "course_id",
-  "userId": "user_id",
-  "createdAt": "2024-01-01T00:00:00.000Z",
-  "updatedAt": "2024-01-01T00:00:00.000Z",
-  "mataKuliah": {
-    "id": "course_id",
-    "nama": "Pemrograman Web",
-    "sks": 3
-  }
-}
-```
-
----
-
-### Update Assignment
-**PUT** `/api/tugas/:id`
-
-Update an existing assignment.
-
-**Parameters:**
-- `id` (string): Assignment ID
-
-**Request Body:**
-```json
-{
-  "nama": "Updated Assignment",
-  "deskripsi": "Updated description",
-  "status": "COMPLETED",
-  "deadline": "2024-01-20T23:59:59.000Z",
-  "mataKuliahId": "course_id"
-}
-```
-
-**Response (200):**
-```json
-{
-  "message": "Updated successfully"
-}
-```
-
-**Error Response (404):**
-```json
-{
-  "error": "Tugas not found"
-}
-```
-
----
-
-### Delete Assignment
-**DELETE** `/api/tugas/:id`
-
-Delete an assignment.
-
-**Parameters:**
-- `id` (string): Assignment ID
-
-**Response (204):** No content
-
-**Error Response (404):**
-```json
-{
-  "error": "Tugas not found"
-}
-```
-
----
-
-## 🧮 Komponen Nilai (Grade Component) Endpoints
-
-> **Note:** All komponen nilai endpoints require authentication. Each component belongs to one course and is only visible to its owner.
-
-Each grade component has a weight (`bobot`, in percent) and an optional score (`nilai`, 0–100). A `nilai` of `null` means the component has not been graded yet.
-
-### Get All Grade Components
-**GET** `/api/komponen-nilai`
-
-Get all grade components for the authenticated user, ordered by `createdAt` ascending.
-
-**Query Parameters:**
-- `mataKuliahId` (string, optional): Only return components of this course
-
-**Response (200):**
-```json
-[
-  {
-    "id": "component_id",
-    "nama": "Tugas",
-    "bobot": 30,
-    "nilai": 80,
-    "mataKuliahId": "course_id",
-    "userId": "user_id",
-    "createdAt": "2024-01-01T00:00:00.000Z",
-    "updatedAt": "2024-01-01T00:00:00.000Z"
-  }
-]
-```
-
----
-
-### Create Grade Component
-**POST** `/api/komponen-nilai`
-
-Create a grade component for one of your courses.
-
-**Request Body:**
-```json
-{
-  "nama": "UTS",
-  "bobot": 35,
-  "nilai": null,
-  "mataKuliahId": "course_id"
-}
-```
-
-- `nama` (string, required): 1–60 characters, trimmed
-- `bobot` (number, required): greater than 0 and at most 100
-- `nilai` (number, optional): 0–100, or `null`/omitted for not graded yet
-- `mataKuliahId` (string, required): must be one of your courses
-
-**Response (201):**
-```json
-{
-  "id": "component_id",
-  "nama": "UTS",
-  "bobot": 35,
-  "nilai": null,
-  "mataKuliahId": "course_id",
-  "userId": "user_id",
-  "createdAt": "2024-01-01T00:00:00.000Z",
-  "updatedAt": "2024-01-01T00:00:00.000Z"
-}
-```
-
-**Error Response (400):**
-```json
-{
-  "error": "bobot must be a number greater than 0 and at most 100"
-}
-```
-
-**Error Response (404):**
-```json
-{
-  "error": "Mata Kuliah not found"
-}
-```
-
----
-
-### Update Grade Component
-**PUT** `/api/komponen-nilai/:id`
-
-Update a grade component. Send any of `nama`, `bobot` or `nilai`; omitted fields are left unchanged. Send `"nilai": null` to clear a score.
-
-**Parameters:**
-- `id` (string): Component ID
-
-**Request Body:**
-```json
-{
-  "nilai": 85
-}
-```
-
-**Response (200):** the updated component (same shape as Create response)
-
-**Error Response (400):** same validation rules as Create
-
-**Error Response (404):**
-```json
-{
-  "error": "Komponen Nilai not found"
-}
-```
-
----
-
-### Delete Grade Component
-**DELETE** `/api/komponen-nilai/:id`
-
-**Parameters:**
-- `id` (string): Component ID
-
-**Response (204):** No content
-
-**Error Response (404):**
-```json
-{
-  "error": "Komponen Nilai not found"
-}
-```
-
----
-
-## 🗓️ Kehadiran (Attendance) Endpoints
-
-> **Note:** All kehadiran endpoints require authentication. Records are only visible to their owner.
-
-Each record is one meeting (`pertemuanKe`, 1-based) of a course with a status of `HADIR`, `IZIN`, `SAKIT` or `ALPA`. There is at most one record per meeting per course.
-
-### Get Attendance Records
-**GET** `/api/kehadiran`
-
-Get attendance records for the authenticated user, ordered by course and then by meeting number.
-
-**Query Parameters:**
-- `mataKuliahId` (string, optional): Only return records of this course
-
-**Response (200):**
-```json
-[
-  {
-    "id": "attendance_id",
-    "pertemuanKe": 1,
-    "status": "HADIR",
-    "mataKuliahId": "course_id",
-    "userId": "user_id",
-    "createdAt": "2024-01-01T00:00:00.000Z",
-    "updatedAt": "2024-01-01T00:00:00.000Z"
-  }
-]
-```
-
----
-
-### Set Attendance (Create or Update)
-**PUT** `/api/kehadiran`
-
-Set the status of one meeting. If a record already exists for that course and meeting, it is updated; otherwise it is created.
-
-**Request Body:**
-```json
-{
-  "mataKuliahId": "course_id",
-  "pertemuanKe": 1,
-  "status": "HADIR"
-}
-```
-
-- `mataKuliahId` (string, required): must be one of your courses
-- `pertemuanKe` (integer, required): from 1 to the course's `totalPertemuan`
-- `status` (string, required): one of `HADIR`, `IZIN`, `SAKIT`, `ALPA`
-
-**Response (200):**
-```json
-{
-  "id": "attendance_id",
-  "pertemuanKe": 1,
-  "status": "HADIR",
-  "mataKuliahId": "course_id",
-  "userId": "user_id",
-  "createdAt": "2024-01-01T00:00:00.000Z",
-  "updatedAt": "2024-01-01T00:00:00.000Z"
-}
-```
-
-**Error Response (400):**
-```json
-{
-  "error": "status must be one of HADIR, IZIN, SAKIT, ALPA"
-}
-```
-
-**Error Response (404):**
-```json
-{
-  "error": "Mata Kuliah not found"
-}
-```
-
----
-
-### Delete Attendance Record
-**DELETE** `/api/kehadiran/:id`
-
-**Parameters:**
-- `id` (string): Attendance record ID
-
-**Response (204):** No content
-
-**Error Response (404):**
-```json
-{
-  "error": "Kehadiran not found"
-}
-```
-
----
-
-## 📊 Status Codes
-
-| Code | Description |
-|------|-------------|
-| 200 | OK - Request successful |
-| 201 | Created - Resource created successfully |
-| 204 | No Content - Resource deleted successfully |
-| 400 | Bad Request - Invalid request data |
-| 401 | Unauthorized - Invalid or missing authentication |
-| 404 | Not Found - Resource not found |
-| 500 | Internal Server Error - Server error |
-
-## 🔧 Data Models
-
-### User
-```json
-{
-  "id": "string",
-  "name": "string",
-  "username": "string",
-  "email": "string",
-  "password": "string (hashed)",
-  "createdAt": "datetime",
-  "updatedAt": "datetime"
-}
-```
-
-### Mata Kuliah (Course)
-```json
-{
-  "id": "string",
-  "nama": "string",
-  "deskripsi": "string",
-  "sks": "number",
-  "totalPertemuan": "number (1-32, default 14)",
-  "minKehadiran": "number (0-100 percent, default 80)",
-  "userId": "string",
-  "createdAt": "datetime",
-  "updatedAt": "datetime"
-}
-```
-
-### Tugas (Assignment)
-```json
-{
-  "id": "string",
-  "nama": "string",
-  "deskripsi": "string",
-  "status": "string (PENDING|IN_PROGRESS|COMPLETED)",
-  "deadline": "datetime",
-  "mataKuliahId": "string",
-  "userId": "string",
-  "createdAt": "datetime",
-  "updatedAt": "datetime"
-}
-```
-
-### Komponen Nilai (Grade Component)
-```json
-{
-  "id": "string",
-  "nama": "string (1-60 characters)",
-  "bobot": "number (weight in percent, >0 and <=100)",
-  "nilai": "number (0-100) | null (not graded yet)",
-  "mataKuliahId": "string",
-  "userId": "string",
-  "createdAt": "datetime",
-  "updatedAt": "datetime"
-}
-```
-
-### Kehadiran (Attendance)
-```json
-{
-  "id": "string",
-  "pertemuanKe": "number (1-based meeting number)",
-  "status": "string (HADIR|IZIN|SAKIT|ALPA)",
-  "mataKuliahId": "string",
-  "userId": "string",
-  "createdAt": "datetime",
-  "updatedAt": "datetime"
-}
-```
-
-## 🛠️ Technologies Used
-
-- **Express.js** - Web framework
-- **Prisma** - Database ORM
-- **JWT** - Authentication
-- **bcryptjs** - Password hashing
-- **CORS** - Cross-origin resource sharing
-
-## 📝 Notes for Frontend Development
-
-1. **Authentication Flow:**
-   - Register/Login to get JWT token
-   - Store token in localStorage/sessionStorage
-   - Include token in Authorization header for protected routes
-
-2. **Date Format:**
-   - All dates are in ISO 8601 format
-   - Use `new Date().toISOString()` when sending dates
-
-3. **Error Handling:**
-   - All errors return JSON with `error` field
-   - Check response status codes for proper error handling
-
-4. **CORS:**
-   - CORS is enabled for all origins in development
-   - Adjust CORS settings for production deployment
+When a frontend release needs new tables or endpoints, deploy the API and its migrations first. The [Prisma schema](prisma/schema.prisma) defines the stored fields and relations, and the [migration history](prisma/migrations) contains the SQL applied at deploy time.
