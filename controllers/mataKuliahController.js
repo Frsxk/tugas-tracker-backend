@@ -1,4 +1,15 @@
 const prisma = require('../prisma/client');
+const { isIntegerInRange } = require('../utils/validation');
+
+const validatePertemuanFields = ({ totalPertemuan, minKehadiran }) => {
+  if (totalPertemuan !== undefined && !isIntegerInRange(totalPertemuan, 1, 32)) {
+    return 'totalPertemuan must be an integer between 1 and 32';
+  }
+  if (minKehadiran !== undefined && !isIntegerInRange(minKehadiran, 0, 100)) {
+    return 'minKehadiran must be an integer between 0 and 100';
+  }
+  return null;
+};
 
 exports.getAll = async (req, res) => {
   try {
@@ -27,9 +38,12 @@ exports.getById = async (req, res) => {
 
 exports.create = async (req, res) => {
   try {
-    const { nama, deskripsi, sks } = req.body;
+    const { nama, deskripsi, sks, totalPertemuan, minKehadiran } = req.body;
+    const error = validatePertemuanFields({ totalPertemuan, minKehadiran });
+    if (error) return res.status(400).json({ error });
+
     const mataKuliah = await prisma.mataKuliah.create({
-      data: { nama, deskripsi, sks, userId: req.userId }
+      data: { nama, deskripsi, sks, totalPertemuan, minKehadiran, userId: req.userId }
     });
     res.status(201).json(mataKuliah);
   } catch (error) {
@@ -39,10 +53,13 @@ exports.create = async (req, res) => {
 
 exports.update = async (req, res) => {
   try {
-    const { nama, deskripsi, sks } = req.body;
+    const { nama, deskripsi, sks, totalPertemuan, minKehadiran } = req.body;
+    const error = validatePertemuanFields({ totalPertemuan, minKehadiran });
+    if (error) return res.status(400).json({ error });
+
     const mataKuliah = await prisma.mataKuliah.updateMany({
       where: { id: req.params.id, userId: req.userId },
-      data: { nama, deskripsi, sks }
+      data: { nama, deskripsi, sks, totalPertemuan, minKehadiran }
     });
     if (mataKuliah.count === 0) return res.status(404).json({ error: 'Mata Kuliah not found' });
     res.json({ message: 'Updated successfully' });
