@@ -11,39 +11,74 @@ datasource db {
 }
 
 model User {
-  id          String       @id @default(uuid())
-  username    String       @unique
-  email       String       @unique
-  password    String
-  name        String
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  mataKuliah  MataKuliah[]
-  tugas       Tugas[]
+  id            String          @id @default(uuid())
+  username      String          @unique
+  email         String          @unique
+  password      String
+  name          String
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  mataKuliah    MataKuliah[]
+  tugas         Tugas[]
+  komponenNilai KomponenNilai[]
+  kehadiran     Kehadiran[]
 }
 
 model MataKuliah {
-  id        String   @id @default(uuid())
-  nama      String
-  deskripsi String?
-  sks       Int
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  tugas     Tugas[]
+  id             String          @id @default(uuid())
+  nama           String
+  deskripsi      String?
+  sks            Int
+  totalPertemuan Int             @default(14)
+  minKehadiran   Int             @default(80)
+  userId         String
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  tugas          Tugas[]
+  komponenNilai  KomponenNilai[]
+  kehadiran      Kehadiran[]
 }
 
 model Tugas {
-  id           String      @id @default(uuid())
+  id           String     @id @default(uuid())
   nama         String
   deskripsi    String?
-  status       String      @default("Not Started")
+  status       String     @default("Not Started")
   deadline     DateTime
   mataKuliahId String
   userId       String
-  mataKuliah   MataKuliah  @relation(fields: [mataKuliahId], references: [id], onDelete: Cascade)
-  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  mataKuliah   MataKuliah @relation(fields: [mataKuliahId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+model KomponenNilai {
+  id           String     @id @default(uuid())
+  nama         String
+  bobot        Float
+  nilai        Float?
+  mataKuliahId String
+  userId       String
+  mataKuliah   MataKuliah @relation(fields: [mataKuliahId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([userId, mataKuliahId])
+}
+
+model Kehadiran {
+  id           String     @id @default(uuid())
+  pertemuanKe  Int
+  status       String
+  mataKuliahId String
+  userId       String
+  mataKuliah   MataKuliah @relation(fields: [mataKuliahId], references: [id], onDelete: Cascade)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([mataKuliahId, pertemuanKe])
 }
