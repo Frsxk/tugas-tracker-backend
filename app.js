@@ -4,6 +4,7 @@ const cors = require('cors');
 const authRoutes = require('./routes/authRoutes');
 const mataKuliahRoutes = require('./routes/mataKuliahRoutes');
 const tugasRoutes = require('./routes/tugasRoutes');
+const komponenNilaiRoutes = require('./routes/komponenNilaiRoutes');
 
 const app = express();
 
@@ -18,6 +19,7 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/matakuliah', mataKuliahRoutes);
 app.use('/api/tugas', tugasRoutes);
+app.use('/api/komponen-nilai', komponenNilaiRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
