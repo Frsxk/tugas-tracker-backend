@@ -12,9 +12,11 @@ const { errorHandler } = require('./utils/errors');
 const app = express();
 
 // The login rate limit counts attempts per client address. Behind proxies, req.ip is only
-// the client's address when Express trusts exactly that many hops. Render puts two in front
-// of the app; trusting one keys the limit on a proxy's address, shared by many visitors.
-const DEFAULT_PROXY_HOPS = 2;
+// the client's address when Express trusts exactly that many hops. On Render a request passes
+// Cloudflare, Render's load balancer and a proxy inside the instance. Trusting fewer keys the
+// limit on a proxy's address, shared by many visitors; trusting more lets a forged
+// X-Forwarded-For header pick the address.
+const DEFAULT_PROXY_HOPS = 3;
 const proxyHops = Number(process.env.TRUST_PROXY ?? DEFAULT_PROXY_HOPS);
 app.set('trust proxy', Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops : DEFAULT_PROXY_HOPS);
 
