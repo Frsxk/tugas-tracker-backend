@@ -12,6 +12,11 @@ const app = express();
 
 app.disable('x-powered-by');
 
+// The login rate limit counts attempts per client address. Behind a proxy, such as
+// Render's, req.ip is only the client's address when Express trusts that many hops.
+const proxyHops = Number(process.env.TRUST_PROXY ?? 1);
+app.set('trust proxy', Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops : 1);
+
 app.use(cors({
   origin: process.env.FRONTEND_URL || `http://localhost:5000`,
   credentials: true
