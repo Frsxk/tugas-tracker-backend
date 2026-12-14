@@ -3,6 +3,16 @@ const { trimIfString, validateTask } = require('../utils/validation');
 
 const withCourse = { mataKuliah: { select: { id: true, nama: true, sks: true } } };
 
+// A task may only point at a course its owner created.
+const ownsCourse = async (mataKuliahId, userId) => {
+  if (typeof mataKuliahId !== 'string' || mataKuliahId === '') return false;
+  const course = await prisma.mataKuliah.findFirst({
+    where: { id: mataKuliahId, userId },
+    select: { id: true }
+  });
+  return Boolean(course);
+};
+
 exports.getAll = async (req, res) => {
   const tugas = await prisma.tugas.findMany({
     where: { userId: req.userId },
@@ -25,6 +35,9 @@ exports.create = async (req, res) => {
   const error = validateTask(body);
   if (error) return res.status(400).json({ error });
   const { nama, deskripsi, status, deadline, mataKuliahId } = body;
+  if (!(await ownsCourse(mataKuliahId, req.userId))) {
+    return res.status(404).json({ error: 'Mata Kuliah not found' });
+  }
 
   const tugas = await prisma.tugas.create({
     data: {
@@ -45,6 +58,9 @@ exports.update = async (req, res) => {
   const error = validateTask(body, { partial: true });
   if (error) return res.status(400).json({ error });
   const { nama, deskripsi, status, deadline, mataKuliahId } = body;
+  if (mataKuliahId !== undefined && !(await ownsCourse(mataKuliahId, req.userId))) {
+    return res.status(404).json({ error: 'Mata Kuliah not found' });
+  }
 
   const tugas = await prisma.tugas.updateMany({
     where: { id: req.params.id, userId: req.userId },
