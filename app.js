@@ -6,6 +6,7 @@ const mataKuliahRoutes = require('./routes/mataKuliahRoutes');
 const tugasRoutes = require('./routes/tugasRoutes');
 const komponenNilaiRoutes = require('./routes/komponenNilaiRoutes');
 const kehadiranRoutes = require('./routes/kehadiranRoutes');
+const { errorHandler } = require('./utils/errors');
 
 const app = express();
 
@@ -23,16 +24,11 @@ app.use('/api/tugas', tugasRoutes);
 app.use('/api/komponen-nilai', komponenNilaiRoutes);
 app.use('/api/kehadiran', kehadiranRoutes);
 
-// Error handling middleware
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ error: 'Something went wrong!' });
-});
-
-// 404 handler
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found' });
 });
+
+app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
