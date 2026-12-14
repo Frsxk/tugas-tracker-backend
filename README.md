@@ -19,7 +19,7 @@ Edit the following values in `.env` before starting the API.
 | `JWT_SECRET` | A private random string for signing and verifying login tokens. |
 | `PORT` | `5000` by default. |
 | `FRONTEND_URL` | `http://localhost:3000` for the local Next.js app, which is also the default. CORS expects the browser origin, including its port. |
-| `TRUST_PROXY` | The number of proxies between the browser and the API. Use `0` locally and `1` on Render, the default. The login rate limit relies on it to see each client's address. |
+| `TRUST_PROXY` | The number of proxies between the browser and the API. Use `0` locally and `2` on Render, the default. The login rate limit relies on it to see each client's address. |
 
 Generate the Prisma client, apply the committed migrations to your development database, and start the server.
 
@@ -118,6 +118,6 @@ Meeting numbers (`pertemuanKe`) are integers from 1 through the course's `totalP
 
 ## Deployment
 
-Set `DATABASE_URL`, `JWT_SECRET`, and `FRONTEND_URL` for the deployment. `TRUST_PROXY` defaults to `1`, which suits a single proxy such as Render's. If the host adds more proxies, raise it to match; otherwise every visitor shares one login limit. The build command, `npm run build`, runs `prisma generate` and then `prisma migrate deploy` against that database. Use `node app.js` to start the server in production. The local `npm start` script uses nodemon, a development dependency.
+Set `DATABASE_URL`, `JWT_SECRET`, and `FRONTEND_URL` for the deployment. `TRUST_PROXY` defaults to `2`, the number of proxies Render puts in front of the app. On another host, set it to that host's proxy count: too low and visitors share one login limit, too high and a client can choose its own address with a forged `X-Forwarded-For` header. The build command, `npm run build`, runs `prisma generate` and then `prisma migrate deploy` against that database. Use `node app.js` to start the server in production. The local `npm start` script uses nodemon, a development dependency.
 
 When a frontend release needs new tables or endpoints, deploy the API and its migrations first. The [Prisma schema](prisma/schema.prisma) defines the stored fields and relations, and the [migration history](prisma/migrations) contains the SQL applied at deploy time.

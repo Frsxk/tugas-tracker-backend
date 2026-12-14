@@ -11,10 +11,12 @@ const { errorHandler } = require('./utils/errors');
 
 const app = express();
 
-// The login rate limit counts attempts per client address. Behind a proxy, such as
-// Render's, req.ip is only the client's address when Express trusts that many hops.
-const proxyHops = Number(process.env.TRUST_PROXY ?? 1);
-app.set('trust proxy', Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops : 1);
+// The login rate limit counts attempts per client address. Behind proxies, req.ip is only
+// the client's address when Express trusts exactly that many hops. Render puts two in front
+// of the app; trusting one keys the limit on a proxy's address, shared by many visitors.
+const DEFAULT_PROXY_HOPS = 2;
+const proxyHops = Number(process.env.TRUST_PROXY ?? DEFAULT_PROXY_HOPS);
+app.set('trust proxy', Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops : DEFAULT_PROXY_HOPS);
 
 app.use(helmet());
 app.use(cors({
