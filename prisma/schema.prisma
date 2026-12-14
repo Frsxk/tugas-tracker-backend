@@ -44,7 +44,7 @@ model Tugas {
   id           String     @id @default(uuid())
   nama         String
   deskripsi    String?
-  status       String     @default("Not Started")
+  status       String     @default("PENDING")
   deadline     DateTime
   mataKuliahId String
   userId       String
