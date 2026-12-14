@@ -27,17 +27,6 @@ app.use(cors({
 }));
 app.use(express.json());
 
-// TEMPORARY: echoes the caller's own address details to calibrate TRUST_PROXY. Remove after.
-app.get('/api/debug-ip', (req, res) => {
-  res.json({
-    ip: req.ip,
-    ips: req.ips,
-    forwardedFor: req.get('x-forwarded-for') ?? null,
-    socket: req.socket.remoteAddress,
-    trustProxySetting: process.env.TRUST_PROXY ?? null
-  });
-});
-
 app.use('/api/auth', authRoutes);
 app.use('/api/matakuliah', mataKuliahRoutes);
 app.use('/api/tugas', tugasRoutes);
