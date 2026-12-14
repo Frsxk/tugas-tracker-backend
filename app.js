@@ -18,7 +18,7 @@ app.set('trust proxy', Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops
 
 app.use(helmet());
 app.use(cors({
-  origin: process.env.FRONTEND_URL || `http://localhost:5000`,
+  origin: process.env.FRONTEND_URL || 'http://localhost:3000',
   credentials: true
 }));
 app.use(express.json());
