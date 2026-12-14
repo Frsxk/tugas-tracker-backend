@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const authRoutes = require('./routes/authRoutes');
 const mataKuliahRoutes = require('./routes/mataKuliahRoutes');
 const tugasRoutes = require('./routes/tugasRoutes');
@@ -10,13 +11,12 @@ const { errorHandler } = require('./utils/errors');
 
 const app = express();
 
-app.disable('x-powered-by');
-
 // The login rate limit counts attempts per client address. Behind a proxy, such as
 // Render's, req.ip is only the client's address when Express trusts that many hops.
 const proxyHops = Number(process.env.TRUST_PROXY ?? 1);
 app.set('trust proxy', Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops : 1);
 
+app.use(helmet());
 app.use(cors({
   origin: process.env.FRONTEND_URL || `http://localhost:5000`,
   credentials: true
